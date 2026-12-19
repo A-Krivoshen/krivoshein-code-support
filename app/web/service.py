@@ -132,8 +132,10 @@ class WebAssistantService:
             "greeting": str(profile.get("greeting") or ""),
             "quick_replies": list(profile.get("quick_replies") or []),
             "handoff": handoff_payload(),
-            "title": "Помощник Dr.Slon",
-            "subtitle": str(profile.get("label") or "Услуги и заявки"),
+            "title": str(profile.get("title") or "Помощник Dr.Slon"),
+            "subtitle": str(
+                profile.get("subtitle") or profile.get("label") or "Услуги и заявки"
+            ),
             "path": path_n,
         }
 
@@ -437,8 +439,7 @@ class WebAssistantService:
         ):
             if site_key == "hub":
                 return (
-                    "Привет! Я помощник Dr.Slon. Могу коротко по услугам и ценам «от» "
-                    "или помочь оставить заявку. Чем помочь?"
+                    "Здравствуйте! Какая у вас задача?"
                 )
             return (
                 f"Привет! Я помощник на странице «{label}». "

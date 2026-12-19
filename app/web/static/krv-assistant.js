@@ -64,7 +64,7 @@
       leadFail:
         "Не удалось отправить заявку. Напишите @DrSlon или через форму контактов.",
       greetHub:
-        "Здравствуйте! Я помощник Алексея Кривошеина (Dr.Slon): WordPress, VPS, боты, Директ, лендинги, Flask, AI-ready. Чем помочь?",
+        "Здравствуйте! Расскажу об услугах и ценах, помогу сориентироваться по задаче или оставить заявку. Чем помочь?",
       greetDefault:
         "Здравствуйте! Я помощник Алексея Кривошеина. Могу рассказать об услугах и помочь с заявкой.",
       tips: {
@@ -104,7 +104,7 @@
         landing: ["Сколько стоит лендинг?", "Сроки", "Оставить заявку", "Другие услуги"],
         flask: ["Сколько стоит сайт на Flask?", "Что входит?", "Оставить заявку", "Другие услуги"],
         "ai-ready": ["Пакеты Start / Pro", "Bot-ready", "Оставить заявку", "Другие услуги"],
-        hub: ["Прайс / услуги", "Сайт на Flask", "Оставить заявку", "Контакты"],
+        hub: ["Сайт на Flask", "WordPress и VPS"],
         general: ["Какие услуги?", "Оставить заявку", "Telegram", "Контакты"],
       },
       leaveLead: "Оставить заявку",
@@ -184,7 +184,7 @@
         landing: ["Landing price?", "Timeline", "Leave a lead", "Other services"],
         flask: ["Flask site price?", "What's included?", "Leave a lead", "Other services"],
         "ai-ready": ["Start / Pro packs", "Bot-ready", "Leave a lead", "Other services"],
-        hub: ["Pricing / services", "Flask site", "Leave a lead", "Contacts"],
+        hub: ["Flask site", "WordPress & VPS"],
         general: ["What services?", "Leave a lead", "Telegram", "Contacts"],
       },
       leaveLead: "Leave a lead",
@@ -888,7 +888,8 @@
     state.siteKey = data.site_key || siteKeyFromHost();
 
     applyI18n(ui);
-    ui.h2.textContent = t("title");
+    ui.h2.textContent =
+      currentLang === "en" ? t("title") : data.title || t("title");
     ui.sub.textContent =
       currentLang === "en"
         ? data.site_label || t("subtitleDefault")
