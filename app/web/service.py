@@ -45,9 +45,26 @@ def handoff_payload() -> dict[str, str]:
 
 
 
+_TECH_TERMS = re.compile(
+    r"\b(wordpress|wp|vps|vds|flask|python|nginx|apache|docker|telegram|tg|max|"
+    r"direct|ai|ai-ready|seo|ssl|dns|api|crm|php|mysql|linux|ubuntu|beget|"
+    r"firstvds|bot|bots|cms|html|css|js|css3|html5|it|ok|ip|url|faq|vpn|gpu|"
+    r"schema|org|start|pro|bot-ready|llms|txt|dr|slon)\b",
+    re.I,
+)
+
+
 def _looks_english(text: str) -> bool:
-    """Heuristic: mostly Latin letters → English."""
-    letters = [c for c in (text or "") if c.isalpha()]
+    """English only for real Latin phrases.
+
+    Any Cyrillic letter → Russian. Tech terms (WordPress, VPS, Flask, nginx…)
+    do not count as English; a lone term without other Latin words → Russian.
+    """
+    raw = text or ""
+    if re.search(r"[а-яё]", raw, re.I):
+        return False
+    rest = _TECH_TERMS.sub(" ", raw)
+    letters = [c for c in rest if c.isalpha()]
     if len(letters) < 3:
         return False
     latin = sum(1 for c in letters if ("a" <= c.lower() <= "z"))
