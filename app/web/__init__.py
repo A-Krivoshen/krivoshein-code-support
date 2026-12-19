@@ -1,4 +1,4 @@
-"""Web AI Popup Assistant — public chat API + static widget."""
+"""Web AI Popup Assistant - public chat API + static widget."""
 
 from __future__ import annotations
 

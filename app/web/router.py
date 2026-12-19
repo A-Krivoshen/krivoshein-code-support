@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import secrets
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -34,13 +35,11 @@ router = APIRouter(tags=["web-assistant"])
 
 
 def _client_ip(request: Request) -> str:
-    forwarded_for = request.headers.get("X-Forwarded-For")
-    if forwarded_for:
-        return forwarded_for.split(",")[0].strip()
+    # Prefer X-Real-IP (overwritten by nginx from $remote_addr); never trust spoofable X-Forwarded-For[0]
     real_ip = request.headers.get("X-Real-IP")
     if real_ip:
         return real_ip.strip()
-    if request.client is not None:
+    if request.client is not None and request.client.host:
         return request.client.host
     return "unknown"
 
@@ -238,7 +237,7 @@ async def blog_rag_ask(body: BlogRagAskRequest, request: Request) -> BlogRagAskR
                 status_code=429,
                 detail=(
                     "Лимит демо: слишком много вопросов за час. "
-                    "Напишите в контакты — сделаем такую базу на вашем сайте."
+                    "Напишите в контакты - сделаем такую базу на вашем сайте."
                 ),
             )
         if await store.is_rate_limited(
@@ -265,11 +264,22 @@ async def blog_rag_ask(body: BlogRagAskRequest, request: Request) -> BlogRagAskR
     )
 
 
+def _verify_reindex_token(request: Request) -> None:
+    expected = (settings.blog_rag_reindex_token or settings.webhook_secret or "").strip()
+    provided = (request.headers.get("X-Admin-Token") or "").strip()
+    if not provided:
+        auth = (request.headers.get("Authorization") or "").strip()
+        if auth.lower().startswith("bearer "):
+            provided = auth[7:].strip()
+    if not expected or not provided or not secrets.compare_digest(provided, expected):
+        logger.warning("Blog RAG reindex rejected ip=%s", _client_ip(request))
+        raise HTTPException(status_code=403, detail="Admin token required")
+
+
 @router.post("/api/v1/blog-rag/reindex", response_model=BlogRagStatusResponse)
 async def blog_rag_reindex(request: Request) -> BlogRagStatusResponse:
-    """Rebuild index from WordPress REST (for demos / after many new posts)."""
-    _check_origin(request)
-    # Simple shared-secret optional: allow from trusted origins only (already _check_origin)
+    """Rebuild index from WordPress REST (admin token required)."""
+    _verify_reindex_token(request)
     rag = _blog_rag(request)
     st = await rag.reindex()
     return BlogRagStatusResponse(**st)

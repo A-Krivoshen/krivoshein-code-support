@@ -245,7 +245,7 @@ class BlogRagService:
                 break
             page += 1
 
-        # Knowledge pages (price list etc.) + site llms.txt — not only blog posts.
+        # Knowledge pages (price list etc.) + site llms.txt - not only blog posts.
         await self._append_knowledge_pages(chunks, post_ids)
         await self._append_llms_txt(chunks, post_ids)
 
@@ -262,7 +262,7 @@ class BlogRagService:
     async def _append_knowledge_pages(
         self, chunks: list[BlogChunk], post_ids: set[int]
     ) -> None:
-        """Index key pages: прайс, contacts — via REST + rendered HTML fallback."""
+        """Index key pages: прайс, contacts - via REST + rendered HTML fallback."""
         slugs = ("prays-list", "contacts", "oferta")
         for slug in slugs:
             try:
@@ -528,10 +528,10 @@ class BlogRagService:
 
         system = (
             "Ты демо-ассистент RAG по базе знаний krivoshein.site (ИП Кривошеин / Dr.Slon).\n"
-            "В CONTEXT — фрагменты статей блога, прайс-листа и llms.txt.\n"
+            "В CONTEXT - фрагменты статей блога, прайс-листа и llms.txt.\n"
             "Отвечай ТОЛЬКО по CONTEXT. Цены называй только если они есть в CONTEXT "
             "(формулируй как ориентир «от … ₽», не оферта).\n"
-            "Если цены/факта нет в CONTEXT — скажи, что в базе этого нет, "
+            "Если цены/факта нет в CONTEXT - скажи, что в базе этого нет, "
             "и дай ссылку https://krivoshein.site/prays-list/ или /contacts/.\n"
             "В конце ответа перечисли источники номерами [1], [2]…\n"
             "Язык: русский. Кратко, по делу, 2–6 предложений.\n"
@@ -582,7 +582,7 @@ class BlogRagService:
             for i, ch in enumerate(hits[:3], 1):
                 bullets.append(f"[{i}] {ch.title}: {ch.text[:180]}…")
             answer = (
-                "Сейчас модель недоступна — вот ближайшие фрагменты из блога:\n\n"
+                "Сейчас модель недоступна - вот ближайшие фрагменты из блога:\n\n"
                 + "\n".join(bullets)
                 + "\n\nОткройте статьи по ссылкам ниже."
             )

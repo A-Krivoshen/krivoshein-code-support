@@ -44,7 +44,7 @@ class LlmService:
             await self._client.aclose()
 
     async def reply(self, user_text: str, *, chat_id: int | None = None) -> LlmReplyResult:
-        """Ответ ассистента. При chat_id + memory — rate-limit и история."""
+        """Ответ ассистента. При chat_id + memory - rate-limit и история."""
         if not self._settings.llm_enabled:
             return LlmReplyResult(disabled=True)
 

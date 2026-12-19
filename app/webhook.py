@@ -29,15 +29,11 @@ WEBHOOK_SECRET_HEADER = "X-Max-Bot-Api-Secret"
 
 
 def _client_ip(request: Request) -> str:
-    forwarded_for = request.headers.get("X-Forwarded-For")
-    if forwarded_for:
-        return forwarded_for.split(",")[0].strip()
-
     real_ip = request.headers.get("X-Real-IP")
     if real_ip:
         return real_ip.strip()
 
-    if request.client is not None:
+    if request.client is not None and request.client.host:
         return request.client.host
 
     return "unknown"
@@ -47,7 +43,7 @@ def _verify_webhook_secret(request: Request) -> None:
     """Отклоняет запросы без валидного секрета MAX (заголовок X-Max-Bot-Api-Secret).
 
     Без этой проверки POST на /webhook обрабатывает любой отправитель как легитимный
-    источник апдейтов — возможны фейковые сообщения и заявки в админ-канал.
+    источник апдейтов - возможны фейковые сообщения и заявки в админ-канал.
     """
     provided = request.headers.get(WEBHOOK_SECRET_HEADER)
     expected = settings.webhook_secret
@@ -181,9 +177,12 @@ def create_app() -> FastAPI:
     async def health(request: Request) -> dict[str, Any]:
         blog = getattr(request.app.state, "blog_rag", None)
         blog_stats = blog.stats if blog is not None else {}
+        kn = getattr(request.app.state, "knowledge", None)
+        kn_stats = kn.status() if kn is not None else {"catalog_ready": False}
         return {
             "status": "ok",
             "web_assistant": settings.web_assistant_enabled,
+            "knowledge": kn_stats,
             "blog_rag": {
                 "ready": bool(blog_stats.get("ready")),
                 "posts": blog_stats.get("posts"),

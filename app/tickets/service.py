@@ -19,7 +19,7 @@ URGENCY_EMOJI = {
 
 
 def _format_urgency(urgency: str) -> tuple[str, str]:
-    label = urgency or "—"
+    label = urgency or " - "
     return label, URGENCY_EMOJI.get(label, "⚪")
 
 
@@ -97,7 +97,7 @@ def format_admin_message(
         lines.append("")
         lines.append("💬 До заявки общался с ботом:")
         for snippet in snippets:
-            lines.append(f"— {snippet}")
+            lines.append(f"- {snippet}")
 
     return "\n".join(lines)
 

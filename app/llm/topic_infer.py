@@ -11,7 +11,7 @@ from app.bot.keyboards import (
     TICKET_TOPIC_WORDPRESS,
 )
 
-# (payload, keywords) — порядок: более специфичные раньше
+# (payload, keywords) - порядок: более специфичные раньше
 _TOPIC_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
     (
         TICKET_TOPIC_WORDPRESS,
@@ -105,7 +105,7 @@ def infer_topic_payload(*texts: str) -> str | None:
     """Эвристика темы по ключевым словам.
 
     Возвращает payload только при явной доминанте одной темы.
-    Если ничья / нет сигналов — None (пользователь выберет сам).
+    Если ничья / нет сигналов - None (пользователь выберет сам).
     """
     blob = _normalize(" ".join(t for t in texts if t))
     if not blob:
@@ -128,7 +128,7 @@ def infer_topic_payload(*texts: str) -> str | None:
     if best_score < 1:
         return None
     if len(ranked) > 1 and ranked[1][1] == best_score:
-        # Ничья — не угадываем
+        # Ничья - не угадываем
         return None
     return best_payload
 

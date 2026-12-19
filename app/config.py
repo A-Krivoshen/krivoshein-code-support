@@ -94,14 +94,14 @@ class Settings(BaseSettings):
         ),
         alias="WEB_CORS_ORIGINS",
     )
-    # Chat messages per IP per hour — all origins (landings, drslon.ru, GitHub Pages)
+    # Chat messages per IP per hour - all origins (landings, drslon.ru, GitHub Pages)
     web_rate_limit_per_hour: int = Field(default=20, alias="WEB_RATE_LIMIT_PER_HOUR")
     # Optional stricter chat cap for non-*.krivoshein.site (0 = same as main)
     web_rate_limit_external_per_hour: int = Field(
         default=12,
         alias="WEB_RATE_LIMIT_EXTERNAL_PER_HOUR",
     )
-    # Lead form submissions per IP per hour — all origins
+    # Lead form submissions per IP per hour - all origins
     web_lead_limit_per_hour: int = Field(default=5, alias="WEB_LEAD_LIMIT_PER_HOUR")
     # Optional stricter hourly lead cap for external origins (0 = same as main)
     web_lead_limit_external_per_hour: int = Field(
@@ -122,7 +122,7 @@ class Settings(BaseSettings):
         default=600.0,
         alias="WEB_KNOWLEDGE_TTL_SECONDS",
     )
-    # Blog RAG demo (public showcase) — keep tight
+    # Blog RAG demo (public showcase) - keep tight
     blog_rag_rate_limit_per_hour: int = Field(
         default=12,
         alias="BLOG_RAG_RATE_LIMIT_PER_HOUR",
@@ -130,6 +130,10 @@ class Settings(BaseSettings):
     blog_rag_rate_limit_per_day: int = Field(
         default=30,
         alias="BLOG_RAG_RATE_LIMIT_PER_DAY",
+    )
+    blog_rag_reindex_token: str | None = Field(
+        default=None,
+        alias="BLOG_RAG_REINDEX_TOKEN",
     )
 
     model_config = {

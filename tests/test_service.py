@@ -51,8 +51,8 @@ def test_format_admin_message_includes_llm_snippets():
         llm_user_snippets=["хочу настроить VPS", "а сколько примерно будет стоить?"],
     )
     assert "💬 До заявки общался с ботом:" in text
-    assert "— хочу настроить VPS" in text
-    assert "— а сколько примерно будет стоить?" in text
+    assert "- хочу настроить VPS" in text
+    assert "- а сколько примерно будет стоить?" in text
 
 
 def test_format_admin_message_clips_long_snippets():
@@ -66,7 +66,7 @@ def test_format_admin_message_clips_long_snippets():
     text = format_admin_message(draft, chat_id=1, llm_user_snippets=[long])
     assert "💬 До заявки общался с ботом:" in text
     assert "…" in text
-    line = [ln for ln in text.splitlines() if ln.startswith("— ")][0]
+    line = [ln for ln in text.splitlines() if ln.startswith("- ")][0]
     assert len(line) <= 230
 
 

@@ -82,7 +82,7 @@ _logger = logging.getLogger(__name__)
 MAIN_MENU_TEXT = WELCOME_TEXT
 FAQ_MENU_TEXT = (
     "Частые вопросы по услугам: сайты, поддержка, реклама, боты и серверы.\n\n"
-    "Выберите интересующий раздел — отвечу кратко, с ориентирами по срокам."
+    "Выберите интересующий раздел - отвечу кратко, с ориентирами по срокам."
 )
 TICKET_ADMIN_NOT_CONFIGURED_TEXT = (
     "Сейчас не удалось отправить заявку: админ-канал не настроен. Попробуйте позже."
@@ -92,7 +92,7 @@ TICKET_ADMIN_SEND_FAILED_TEXT = (
 )
 LLM_IDLE_FALLBACK_TEXT = (
     "Сейчас не удалось ответить автоматически. "
-    "Выберите действие в меню или оформите заявку — помогу в ближайшее время."
+    "Выберите действие в меню или оформите заявку - помогу в ближайшее время."
 )
 
 TICKET_CALLBACK_PAYLOADS = {
@@ -324,7 +324,7 @@ class BotRouter:
         await self._send_message(chat_id, TICKET_HINT_STEP_TEXT)
 
     async def _start_ticket_flow(self, chat_id: int) -> None:
-        """Старт FSM заявки. При недавнем LLM-разговоре — soft prefill темы/описания."""
+        """Старт FSM заявки. При недавнем LLM-разговоре - soft prefill темы/описания."""
         draft = TicketDraft()
         topic_label: str | None = None
         description = ""
@@ -350,7 +350,7 @@ class BotRouter:
             draft.topic = topic_label
 
         if topic_label and description:
-            # Уверены в теме — сразу на описание с prefill
+            # Уверены в теме - сразу на описание с prefill
             session = TicketSession(
                 chat_id=chat_id,
                 state=TicketState.TICKET_DESCRIPTION,
@@ -370,7 +370,7 @@ class BotRouter:
             )
             return
 
-        # Тема неясна — выбор темы; описание (если есть) уже в draft
+        # Тема неясна - выбор темы; описание (если есть) уже в draft
         session = TicketSession(
             chat_id=chat_id,
             state=TicketState.TICKET_TOPIC,
@@ -578,7 +578,7 @@ class BotRouter:
             await self._send_message(chat_id, TICKET_ADMIN_NOT_CONFIGURED_TEXT)
             return
 
-        # Контекст LLM для админа — читаем до очистки истории
+        # Контекст LLM для админа - читаем до очистки истории
         llm_snippets: list[str] = []
         if self.chat_memory is not None:
             try:
@@ -615,7 +615,7 @@ class BotRouter:
             result.media_failed,
         )
         await self.storage.delete_session(chat_id)
-        # История idle-диалога «поглощена» заявкой — очищаем, чтобы не тащить старый контекст
+        # История idle-диалога «поглощена» заявкой - очищаем, чтобы не тащить старый контекст
         if self.chat_memory is not None:
             try:
                 await self.chat_memory.clear_history(chat_id)

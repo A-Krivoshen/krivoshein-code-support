@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Демо: RAG по блогу (GigaChat) — Dr.Slon</title>
+  <title>Демо: RAG по блогу (GigaChat) - Dr.Slon</title>
   <meta name="robots" content="noindex,follow" />
   <script>
     (function () {
@@ -263,9 +263,9 @@
         const r = await fetch(API + "/api/v1/blog-rag/status");
         const j = await r.json();
         $("stats").innerHTML = [
-          `<span>Постов: <strong>${j.posts ?? "—"}</strong></span>`,
-          `<span>Чанков: <strong>${j.chunks ?? "—"}</strong></span>`,
-          `<span>Провайдер: <strong>${j.provider_preferred || "—"}</strong></span>`,
+          `<span>Постов: <strong>${j.posts ?? " - "}</strong></span>`,
+          `<span>Чанков: <strong>${j.chunks ?? " - "}</strong></span>`,
+          `<span>Провайдер: <strong>${j.provider_preferred || " - "}</strong></span>`,
           j.built_age_sec != null
             ? `<span>Индекс: <strong>${Math.round(j.built_age_sec / 60)} мин</strong> назад</span>`
             : "",
@@ -292,8 +292,8 @@
         const j = await r.json();
         if (!r.ok) throw new Error(j.detail || r.statusText);
         $("out").hidden = false;
-        $("answer").textContent = j.answer || "—";
-        const prov = j.provider || "—";
+        $("answer").textContent = j.answer || " - ";
+        const prov = j.provider || " - ";
         const hits = j.stats?.hits ?? (j.sources || []).length;
         $("meta").innerHTML =
           `provider=<span class="${prov === "offline" ? "off" : "ok"}">${prov}</span>` +

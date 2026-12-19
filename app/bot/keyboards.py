@@ -35,7 +35,7 @@ TICKET_TOPIC_DIRECT = "ticket:topic:direct"
 TICKET_TOPIC_LANDING = "ticket:topic:landing"
 TICKET_TOPIC_OTHER = "ticket:topic:other"
 
-# Устаревшие payload (кнопки в старых сообщениях) — обрабатываем для совместимости
+# Устаревшие payload (кнопки в старых сообщениях) - обрабатываем для совместимости
 TICKET_TOPIC_SUPPORT = "ticket:topic:support"
 TICKET_TOPIC_WEBSITE = "ticket:topic:website"
 TICKET_TOPIC_ADS = "ticket:topic:ads"

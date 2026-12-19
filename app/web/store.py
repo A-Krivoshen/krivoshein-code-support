@@ -56,6 +56,19 @@ CREATE TABLE IF NOT EXISTS web_leads (
 );
 CREATE INDEX IF NOT EXISTS idx_web_leads_created
     ON web_leads (created_at);
+
+CREATE TABLE IF NOT EXISTS web_chat_metrics (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL DEFAULT '',
+    host TEXT NOT NULL DEFAULT '',
+    provider TEXT NOT NULL DEFAULT '',
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    knowledge_chars INTEGER NOT NULL DEFAULT 0,
+    flags_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_web_chat_metrics_created
+    ON web_chat_metrics (created_at);
 """
 
 
@@ -249,3 +262,31 @@ class WebStore:
         )
         await self._db.commit()
         return int(cursor.lastrowid or 0)
+
+    async def record_chat_metric(
+        self,
+        *,
+        session_id: str,
+        host: str,
+        provider: str,
+        latency_ms: int,
+        knowledge_chars: int,
+        flags: list[str] | None = None,
+    ) -> None:
+        await self._db.execute(
+            """
+            INSERT INTO web_chat_metrics (
+                session_id, host, provider, latency_ms, knowledge_chars, flags_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session_id,
+                host or "",
+                provider or "unknown",
+                max(0, int(latency_ms)),
+                max(0, int(knowledge_chars)),
+                json.dumps(flags or [], ensure_ascii=False),
+                _isoformat(_utcnow()),
+            ),
+        )
+        await self._db.commit()

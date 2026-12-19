@@ -148,7 +148,7 @@ class LlmClient:
             )
             raise LlmRequestError("LLM request timed out") from exc
         except httpx.RequestError as exc:
-            # Не логируем headers/body — там может быть Authorization.
+            # Не логируем headers/body - там может быть Authorization.
             logger.warning("LLM transport error: %s", type(exc).__name__)
             raise LlmRequestError(
                 f"LLM transport error: {type(exc).__name__}"
