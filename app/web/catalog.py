@@ -162,6 +162,7 @@ _AFFILIATE_TAG_RE = re.compile(
 _LEGACY_PRICE_RE = re.compile(r"https?://(?:www\.)?krivoshein\.site/prays-list/?", re.I)
 _LEGACY_PARTNERS_RE = re.compile(r"https?://(?:www\.)?krivoshein\.site/partnery/?", re.I)
 _HEADING_RE = re.compile(r"(?m)^\s*#{1,6}\s+")
+_BOLD_RE = re.compile(r"\*\*([^*\n]+)\*\*")
 
 
 def _replace_em_dashes_preserving_urls(text: str) -> tuple[str, bool]:
@@ -234,8 +235,9 @@ def sanitize_reply(text: str) -> tuple[str, list[str]]:
     if not out:
         return "", flags
 
-    # 1. Strip markdown headings
+    # 1. Strip markdown headings and raw bold markers
     new_out = _HEADING_RE.sub("", out)
+    new_out = _BOLD_RE.sub(r"\1", new_out)
     if new_out != out:
         flags.append("stripped_headings")
         out = new_out
