@@ -289,6 +289,8 @@ def test_widget_source_replaces_lead_form_with_links():
     ).read_text(encoding="utf-8")
     assert 'linkOut("https://krivoshein.site/max/", "Написать в MAX")' in text
     assert 'linkOut("https://t.me/DrSlon", "Telegram")' in text
+    assert "function openChat(" in text
+    assert "setHandoff(ui, null)" in text
     assert "target = \"_blank\"" in text
     assert "noopener noreferrer" in text
     assert "<form" not in text

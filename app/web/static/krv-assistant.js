@@ -958,6 +958,30 @@
     }
   }
 
+  function openChat(ui, state) {
+    updateStackOffset(ui.root);
+    hideNudge(ui, state, false);
+    if (state._clearIdle) state._clearIdle();
+    state.proactiveDone = true;
+    markProactiveShown();
+    if (!ui.root.classList.contains("is-open")) {
+      openPanel(ui, true);
+    }
+    if (!state.bootstrapped) {
+      bootstrap(ui, state)
+        .then(function () {
+          state.bootstrapped = true;
+        })
+        .catch(function (err) {
+          addMsg(ui, "bot", t("offline"));
+          console.warn("[krv-assistant] bootstrap", err);
+        });
+    }
+    setTimeout(function () {
+      ui.ta.focus();
+    }, 40);
+  }
+
   function bind(ui, state) {
     ui.bubble.addEventListener("click", function () {
       if (ui.root.classList.contains("is-open")) {
@@ -1064,6 +1088,7 @@
     loadCss();
     currentLang = detectLang();
     var ui = createUI();
+    setHandoff(ui, null);
     applyI18n(ui);
     applyThemeClass(ui.root);
     var state = {
