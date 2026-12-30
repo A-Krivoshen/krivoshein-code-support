@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 
 from app.config import settings
 from app.web.knowledge import normalize_host
+from app.web.rate_limit import get_rate_limiter
 from app.web.schemas import (
     BlogRagAskRequest,
     BlogRagAskResponse,
@@ -22,8 +23,6 @@ from app.web.schemas import (
     ChatRequest,
     ChatResponse,
     HandoffLinks,
-    LeadRequest,
-    LeadResponse,
 )
 from app.web.service import WebAssistantService, is_valid_session_id
 
@@ -89,7 +88,7 @@ def _check_origin(request: Request) -> None:
         # default trust ecosystem hosts even if list slightly outdated
         return
 
-    logger.warning("Web API rejected host=%s ip=%s", host, _client_ip(request))
+    logger.warning("Web API rejected host=%s", host)
     raise HTTPException(status_code=403, detail="Origin not allowed")
 
 
@@ -134,34 +133,10 @@ async def chat(body: ChatRequest, request: Request) -> ChatResponse:
     return ChatResponse(**result)
 
 
-@router.post("/api/v1/lead", response_model=LeadResponse)
-async def lead(body: LeadRequest, request: Request) -> LeadResponse:
-    _check_origin(request)
-    if not is_valid_session_id(body.session_id):
-        raise HTTPException(status_code=400, detail="Invalid session_id")
-
-    svc = _service(request)
-    result = await svc.create_lead(
-        session_id=body.session_id.lower(),
-        host=body.host,
-        path=body.path or "/",
-        topic=body.topic,
-        need=body.need,
-        budget=body.budget,
-        urgency=body.urgency,
-        contact=body.contact,
-        client_ip=_client_ip(request),
-        user_agent=request.headers.get("User-Agent") or "",
-        honeypot=body.website,
-        origin=request.headers.get("Origin"),
-    )
-    handoff = result.get("handoff")
-    return LeadResponse(
-        ok=bool(result.get("ok")),
-        lead_id=result.get("lead_id"),
-        message=str(result.get("message") or ""),
-        handoff=HandoffLinks(**handoff) if handoff else None,
-    )
+@router.post("/api/v1/lead")
+async def lead() -> None:
+    """Заявки с сайта не принимаются и не сохраняются."""
+    raise HTTPException(status_code=410, detail="Gone")
 
 
 @router.get("/widget/krv-assistant.js")
@@ -222,36 +197,34 @@ async def blog_rag_ask(body: BlogRagAskRequest, request: Request) -> BlogRagAskR
     """Demo RAG: retrieve blog chunks → answer (GigaChat preferred). Rate-limited."""
     _check_origin(request)
     rag = _blog_rag(request)
-    store = getattr(request.app.state, "web_store", None)
-    ip = _client_ip(request)
-    rate_key = f"ip:{ip}"
-
-    if store is not None:
-        hour_cap = max(1, int(settings.blog_rag_rate_limit_per_hour))
-        day_cap = max(hour_cap, int(settings.blog_rag_rate_limit_per_day))
-        if await store.is_rate_limited(
-            rate_key, kind="blog_rag", limit=hour_cap, window_hours=1.0
-        ):
-            logger.warning("Blog RAG rate hour ip=%s limit=%s", ip, hour_cap)
-            raise HTTPException(
-                status_code=429,
-                detail=(
-                    "Лимит демо: слишком много вопросов за час. "
-                    "Напишите в контакты - сделаем такую базу на вашем сайте."
-                ),
-            )
-        if await store.is_rate_limited(
-            rate_key, kind="blog_rag", limit=day_cap, window_hours=24.0
-        ):
-            logger.warning("Blog RAG rate day ip=%s limit=%s", ip, day_cap)
-            raise HTTPException(
-                status_code=429,
-                detail=(
-                    "Дневной лимит демо исчерпан. "
-                    "Закажите AI-ready / базу знаний: https://ai-ready.krivoshein.site/"
-                ),
-            )
-        await store.record_rate(rate_key, kind="blog_rag")
+    # In-memory only: do not write the visitor address into sqlite.
+    rate_key = _client_ip(request) or "unknown"
+    limiter = get_rate_limiter()
+    hour_cap = max(1, int(settings.blog_rag_rate_limit_per_hour))
+    day_cap = max(hour_cap, int(settings.blog_rag_rate_limit_per_day))
+    if await limiter.too_many(
+        rate_key, "blog_rag", limit=hour_cap, window_seconds=3600
+    ):
+        logger.warning("Blog RAG rate hour limit=%s", hour_cap)
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                "Лимит демо: слишком много вопросов за час. "
+                "Напишите в Telegram https://t.me/DrSlon, сделаем такую базу на вашем сайте."
+            ),
+        )
+    if await limiter.too_many(
+        rate_key, "blog_rag", limit=day_cap, window_seconds=86400
+    ):
+        logger.warning("Blog RAG rate day limit=%s", day_cap)
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                "Дневной лимит демо исчерпан. "
+                "Закажите AI-ready / базу знаний: https://ai-ready.krivoshein.site/"
+            ),
+        )
+    await limiter.hit(rate_key, "blog_rag")
 
     result = await rag.ask(body.message)
     sources = [BlogRagSource(**s) for s in (result.get("sources") or [])]
