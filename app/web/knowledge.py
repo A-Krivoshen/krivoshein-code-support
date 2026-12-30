@@ -22,7 +22,6 @@ SITE_PROFILES: dict[str, dict[str, object]] = {
         "quick_replies": [
             "Сколько стоит бот?",
             "Какие сроки?",
-            "Оставить заявку",
             "Другие услуги",
         ],
     },
@@ -36,7 +35,6 @@ SITE_PROFILES: dict[str, dict[str, object]] = {
         "quick_replies": [
             "Настройка VPS",
             "Сколько стоит?",
-            "Оставить заявку",
             "Другие услуги",
         ],
     },
@@ -50,7 +48,6 @@ SITE_PROFILES: dict[str, dict[str, object]] = {
         "quick_replies": [
             "Техподдержка",
             "Доработка сайта",
-            "Оставить заявку",
             "Другие услуги",
         ],
     },
@@ -64,7 +61,6 @@ SITE_PROFILES: dict[str, dict[str, object]] = {
         "quick_replies": [
             "Аудит",
             "Ведение",
-            "Оставить заявку",
             "Другие услуги",
         ],
     },
@@ -78,7 +74,6 @@ SITE_PROFILES: dict[str, dict[str, object]] = {
         "quick_replies": [
             "Сколько стоит лендинг?",
             "Сроки",
-            "Оставить заявку",
             "Другие услуги",
         ],
     },
@@ -92,7 +87,6 @@ SITE_PROFILES: dict[str, dict[str, object]] = {
         "quick_replies": [
             "Пакеты Start / Pro",
             "Bot-ready",
-            "Оставить заявку",
             "Другие услуги",
         ],
     },
@@ -107,7 +101,6 @@ SITE_PROFILES: dict[str, dict[str, object]] = {
         "quick_replies": [
             "Сколько стоит сайт на Flask?",
             "Что входит?",
-            "Оставить заявку",
             "Другие услуги",
         ],
     },
@@ -123,7 +116,6 @@ SITE_PROFILES: dict[str, dict[str, object]] = {
         "quick_replies": [
             "Прайс / услуги",
             "Сайт на Flask",
-            "Оставить заявку",
             "Контакты",
         ],
     },
@@ -138,7 +130,6 @@ DEFAULT_PROFILE: dict[str, object] = {
     ),
     "quick_replies": [
         "Какие услуги?",
-        "Оставить заявку",
         "Telegram",
         "Контакты",
     ],
@@ -146,9 +137,9 @@ DEFAULT_PROFILE: dict[str, object] = {
 
 HANDOFF = {
     "telegram_url": "https://t.me/DrSlon",
-    "telegram_label": "Telegram @DrSlon",
-    "max_url": "https://max.ru/id770603253213_1_bot",
-    "max_label": "MAX",
+    "telegram_label": "Telegram",
+    "max_url": "https://krivoshein.site/max/",
+    "max_label": "Написать в MAX",
     "contacts_url": "https://krivoshein.site/contacts/",
     "contacts_label": "Форма на сайте",
     "price_url": "https://krivoshein.site/prays-list/",
@@ -340,8 +331,9 @@ def build_web_system_prompt(
 - Вопросы по услугам/ценам → по делу, ориентир «от» из знаний, следующий шаг.
 - Общий вопрос «прайс / какие услуги / сколько стоит» без уточнения направления — кратко перечисли основные ориентиры «от» из знаний (включая сайт на Flask от 50 000 ₽), затем ссылку на https://krivoshein.site/prays-list/. Не отвечай одной только ссылкой.
 - Обычно 1–4 предложения. Списки — только если реально помогают.
-- Не повторяй CTA («оставьте заявку», ссылку на прайс) в каждом ответе.
-  CTA — только когда уместно (интерес к заказу, цена, «как связаться»).
+- Не повторяй призыв написать человеку и ссылку на прайс в каждом ответе.
+  Такой призыв уместен при интересе к заказу, цене или вопросу «как связаться».
+  Имя, телефон и email в чате не собирай. Для связи дай ссылки на MAX и Telegram.
 
 ## Партнёры (когда уместно)
 - Если спрашивают «какой хостинг / VPS / облако / банк / платёжку / Директ / SEO / курсы / AI-агент»
@@ -356,7 +348,7 @@ def build_web_system_prompt(
 
 ## Handoff (не вставляй во все ответы)
 - Telegram: https://t.me/DrSlon
-- MAX: https://max.ru/id770603253213_1_bot
+- MAX: https://krivoshein.site/max/
 - Контакты: https://krivoshein.site/contacts/
 - Прайс: https://krivoshein.site/prays-list/
 - Партнёры: https://krivoshein.site/partnery/
@@ -365,7 +357,7 @@ def build_web_system_prompt(
 1. Не выдумывай услуги, пакеты, цены и партнёров вне блока знаний.
 2. Цены — только ориентиры «от». Не обещай фикс-смету и жёсткие сроки без брифа.
 3. Не проси пароли, карты, приватные ключи.
-4. Не пиши, что заявка уже создана, если пользователь её не отправил через форму.
+4. Не пиши, что заявка создана. Имя, телефон и email в чате не собирай.
 5. Нет гарантий «топ-1» в поиске / нейропоиске.
 
 ## Формат

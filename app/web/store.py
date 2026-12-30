@@ -1,11 +1,10 @@
-"""SQLite storage for web assistant sessions, history, rate-limit, leads."""
+"""SQLite storage for web assistant sessions and chat history."""
 
 from __future__ import annotations
 
-import json
 import logging
+import re
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 import aiosqlite
 
@@ -186,66 +185,60 @@ class WebStore:
         return count >= cap
 
     async def record_rate(self, rate_key: str, *, kind: str) -> None:
+        # Chat, lead, and blog-rag limits live in process memory. Never write an IP.
+        if _rate_key_has_ip(rate_key):
+            logger.warning("web_rate_log: отказ записи ключа с IP")
+            return
         await self._db.execute(
             "INSERT INTO web_rate_log (rate_key, kind, created_at) VALUES (?, ?, ?)",
             (rate_key, kind, _isoformat(_utcnow())),
         )
         await self._db.commit()
 
-    async def count_leads_for_ip(self, client_ip: str, *, hours: float = 24.0) -> int:
-        """How many real leads were saved for this IP in the last N hours."""
-        ip = (client_ip or "").strip()
-        if not ip or ip == "unknown":
-            return 0
-        since = _isoformat(_utcnow() - timedelta(hours=max(0.01, float(hours))))
-        cursor = await self._db.execute(
-            """
-            SELECT COUNT(*) FROM web_leads
-            WHERE client_ip = ? AND created_at >= ?
-            """,
-            (ip, since),
-        )
-        row = await cursor.fetchone()
-        await cursor.close()
-        return int(row[0]) if row else 0
-
-    async def save_lead(
+    async def purge_expired(
         self,
         *,
-        session_id: str,
-        host: str,
-        path: str,
-        topic: str,
-        need: str,
-        budget: str,
-        urgency: str,
-        contact: str,
-        client_ip: str,
-        user_agent: str,
-        extra: dict[str, Any] | None = None,
-    ) -> int:
-        now = _isoformat(_utcnow())
-        cursor = await self._db.execute(
-            """
-            INSERT INTO web_leads (
-                session_id, host, path, topic, need, budget, urgency, contact,
-                client_ip, user_agent, extra_json, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                session_id,
-                host,
-                path,
-                topic,
-                need,
-                budget,
-                urgency,
-                contact,
-                client_ip,
-                user_agent[:500],
-                json.dumps(extra or {}, ensure_ascii=False),
-                now,
-            ),
+        ttl_hours: float = 24,
+        clear_leads: bool = False,
+    ) -> dict[str, int]:
+        """Delete chat, session, and rate rows older than ttl_hours.
+
+        When clear_leads is true, every web_leads row is removed (any age).
+        """
+        cutoff = _isoformat(_utcnow() - timedelta(hours=max(0.01, float(ttl_hours))))
+        deleted: dict[str, int] = {}
+
+        async def _run(name: str, sql: str, params: tuple[str, ...] = ()) -> None:
+            cursor = await self._db.execute(sql, params)
+            deleted[name] = int(cursor.rowcount or 0)
+            await cursor.close()
+
+        await _run(
+            "web_chat_history",
+            "DELETE FROM web_chat_history WHERE created_at < ?",
+            (cutoff,),
         )
+        await _run(
+            "web_sessions",
+            "DELETE FROM web_sessions WHERE updated_at < ?",
+            (cutoff,),
+        )
+        await _run(
+            "web_rate_log",
+            "DELETE FROM web_rate_log WHERE created_at < ?",
+            (cutoff,),
+        )
+        if clear_leads:
+            await _run("web_leads", "DELETE FROM web_leads")
         await self._db.commit()
-        return int(cursor.lastrowid or 0)
+        logger.info("Web retention purge %s", deleted)
+        return deleted
+
+
+def _rate_key_has_ip(rate_key: str) -> bool:
+    key = (rate_key or "").strip().lower()
+    if not key:
+        return False
+    if key.startswith("ip:"):
+        return True
+    return bool(re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", key))

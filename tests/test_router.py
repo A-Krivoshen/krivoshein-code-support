@@ -267,3 +267,122 @@ async def test_start_ticket_prefills_from_history(api_client, storage, db_connec
     assert session.draft.topic == "VPS / Серверы"
     assert "VPS" in session.draft.description or "nginx" in session.draft.description.lower()
     assert "VPS / Серверы" in api_client.send_message.await_args.args[1]
+
+
+def test_webhook_auth_logs_still_include_client_ip():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "app/webhook.py").read_text(
+        encoding="utf-8"
+    )
+    assert "Webhook: отклонён, client_ip=%s, reason=missing_secret" in text
+    assert "Webhook: отклонён, client_ip=%s, reason=invalid_secret" in text
+    assert "purge_personal_data" in text
+    assert "retention_loop" in text
+
+
+def test_widget_source_replaces_lead_form_with_links():
+    from pathlib import Path
+
+    text = (
+        Path(__file__).resolve().parents[1] / "app/web/static/krv-assistant.js"
+    ).read_text(encoding="utf-8")
+    assert 'linkOut("https://krivoshein.site/max/", "Написать в MAX")' in text
+    assert 'linkOut("https://t.me/DrSlon", "Telegram")' in text
+    assert "target = \"_blank\"" in text
+    assert "noopener noreferrer" in text
+    assert "<form" not in text
+    assert "create_lead" not in text
+    router_src = (Path(__file__).resolve().parents[1] / "app/web/router.py").read_text(
+        encoding="utf-8"
+    )
+    assert 'f"ip:{' not in router_src
+    assert "create_lead" not in router_src
+    assert "status_code=410" in router_src
+
+
+async def test_lead_endpoint_gone_does_not_store_contact(db_connection):
+    import httpx
+    from fastapi import FastAPI
+
+    from app.web.router import router as web_router
+    from app.web.store import WebStore
+
+    store = WebStore(db_connection)
+    await store.init()
+    app = FastAPI()
+    app.include_router(web_router)
+    app.state.web_store = store
+    payload = {
+        "session_id": "ab" * 16,
+        "host": "krivoshein.site",
+        "topic": "Боты",
+        "need": "сделать бота",
+        "contact": "user@example.com",
+    }
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        empty = await client.post("/api/v1/lead")
+        filled = await client.post("/api/v1/lead", json=payload)
+    assert empty.status_code == 410
+    assert filled.status_code == 410
+    assert "user@example.com" not in filled.text
+    cursor = await db_connection.execute("SELECT COUNT(*) FROM web_leads")
+    assert (await cursor.fetchone())[0] == 0
+    cursor = await db_connection.execute("SELECT COUNT(*) FROM web_rate_log")
+    assert (await cursor.fetchone())[0] == 0
+
+
+async def test_blog_rag_rate_limit_stays_in_memory(db_connection, monkeypatch):
+    import httpx
+    from fastapi import FastAPI
+
+    from app.config import settings
+    from app.web.rate_limit import get_rate_limiter
+    from app.web.router import router as web_router
+    from app.web.store import WebStore
+
+    get_rate_limiter().reset()
+    monkeypatch.setattr(settings, "blog_rag_rate_limit_per_hour", 1)
+    monkeypatch.setattr(settings, "blog_rag_rate_limit_per_day", 10)
+    store = WebStore(db_connection)
+    await store.init()
+
+    class _Rag:
+        stats = {"ready": True, "posts": 1, "chunks": 1}
+
+        async def ask(self, message: str) -> dict:
+            return {
+                "answer": "ok",
+                "sources": [],
+                "provider": "none",
+                "demo_note": "",
+                "stats": {},
+            }
+
+    app = FastAPI()
+    app.include_router(web_router)
+    app.state.web_store = store
+    app.state.blog_rag = _Rag()
+    transport = httpx.ASGITransport(app=app)
+    headers = {"X-Forwarded-For": "203.0.113.77"}
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        first = await client.post(
+            "/api/v1/blog-rag/ask",
+            json={"message": "что на блоге"},
+            headers=headers,
+        )
+        second = await client.post(
+            "/api/v1/blog-rag/ask",
+            json={"message": "ещё вопрос"},
+            headers=headers,
+        )
+    assert first.status_code == 200
+    assert second.status_code == 429
+    cursor = await db_connection.execute("SELECT rate_key FROM web_rate_log")
+    assert await cursor.fetchall() == []
+    dumped: list[str] = []
+    for table in ("web_sessions", "web_chat_history", "web_rate_log", "web_leads"):
+        cursor = await db_connection.execute(f"SELECT * FROM {table}")
+        dumped.append(repr(await cursor.fetchall()))
+    assert "203.0.113.77" not in "\n".join(dumped)

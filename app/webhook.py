@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import secrets
@@ -19,6 +20,7 @@ from app.max_api import MaxApiClient
 from app.max_api.exceptions import MaxApiError
 from app.tickets.storage import TicketStorage
 from app.web.knowledge import KnowledgeLoader
+from app.web.retention import purge_personal_data, retention_loop
 from app.web.router import router as web_router
 from app.web.service import WebAssistantService
 from app.web.store import WebStore
@@ -154,7 +156,21 @@ async def lifespan(application: FastAPI):
         len(_cors_allow_origin_list()),
     )
 
+    try:
+        removed = await purge_personal_data(web_store, clear_leads=True)
+        logger.info("Web retention startup purge %s", removed)
+    except Exception:
+        logger.exception("Web retention startup purge failed")
+    retention_stop = asyncio.Event()
+    retention_task = asyncio.create_task(retention_loop(web_store, retention_stop))
+
     yield
+
+    retention_stop.set()
+    try:
+        await retention_task
+    except Exception:
+        logger.exception("Web retention loop ended with error")
 
     await blog_rag.aclose()
     await web_assistant.aclose()

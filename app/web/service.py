@@ -1,16 +1,14 @@
-"""Business logic for web chat + lead handoff to MAX admin channel."""
+"""Business logic for the web chat assistant."""
 
 from __future__ import annotations
 
 import logging
 import re
 import uuid
-from datetime import UTC, datetime
 
 from app.config import Settings, settings
 from app.llm.client import LlmClient, LlmError
 from app.max_api import MaxApiClient
-from app.max_api.exceptions import MaxApiError
 from app.web.knowledge import (
     HANDOFF,
     KnowledgeLoader,
@@ -18,15 +16,13 @@ from app.web.knowledge import (
     normalize_host,
     profile_for_host,
 )
+from app.web.rate_limit import get_rate_limiter
 from app.web.store import WebStore
 
 logger = logging.getLogger(__name__)
 
-# Heuristic: user is ready to leave a lead
-_LEAD_HINT = re.compile(
-    r"(заявк|свяжит|напиши|позвон|смета|нужен бот|нужна поддержка|"
-    r"хочу заказать|оформить|оставить контакт|перезвон)",
-    re.I,
+_BLOCKED_QUICK = frozenset(
+    {"Оставить заявку", "Leave a lead", "Заявка", "Lead"}
 )
 
 
@@ -42,6 +38,21 @@ def is_valid_session_id(value: str | None) -> bool:
 
 def handoff_payload() -> dict[str, str]:
     return dict(HANDOFF)
+
+
+def public_quick_replies(profile: dict) -> list[str]:
+    """Chips that send a chat message. Lead-form labels are dropped."""
+    items: list[str] = []
+    for raw in profile.get("quick_replies") or []:
+        text = str(raw).strip()
+        if text and text not in _BLOCKED_QUICK:
+            items.append(text)
+    return items
+
+
+def _memory_rate_key(client_ip: str) -> str:
+    """Process-memory bucket id. This value is not written to sqlite or logs."""
+    return (client_ip or "").strip() or "unknown"
 
 
 
@@ -130,7 +141,7 @@ class WebAssistantService:
             "site_key": str(profile.get("key") or "general"),
             "site_label": str(profile.get("label") or "IT-услуги"),
             "greeting": str(profile.get("greeting") or ""),
-            "quick_replies": list(profile.get("quick_replies") or []),
+            "quick_replies": public_quick_replies(profile),
             "handoff": handoff_payload(),
             "title": "Помощник Dr.Slon",
             "subtitle": str(profile.get("label") or "Услуги и заявки"),
@@ -149,23 +160,21 @@ class WebAssistantService:
         origin: str | None = None,
     ) -> dict:
         if honeypot.strip():
-            # silent success for bots — no chat recorded
+            # silent success for bots, no chat recorded
             logger.info(
-                "Web rate/honeypot endpoint=chat reason=honeypot ip=%s origin=%s host=%s",
-                client_ip,
+                "Web rate/honeypot endpoint=chat reason=honeypot origin=%s host=%s",
                 origin or "",
                 host,
             )
             return {
                 "session_id": session_id,
-                "reply": "Спасибо! Если вопрос срочный — напишите в Telegram @DrSlon.",
+                "reply": "Спасибо! Если вопрос срочный, напишите в Telegram @DrSlon.",
                 "suggest_lead": False,
                 "quick_replies": [],
             }
 
         host_n = normalize_host(host)
         path_n = path or "/"
-        rate_key = f"ip:{client_ip}"
         own = is_own_ecosystem_origin(origin, host_n)
         # All origins get a hard hourly chat cap; external can be stricter.
         limit = self._settings.web_rate_limit_per_hour
@@ -173,13 +182,14 @@ class WebAssistantService:
         if not own and ext > 0:
             limit = min(limit, ext)
 
-        if await self._store.is_rate_limited(
-            rate_key, kind="chat", limit=limit, window_hours=1.0
+        rate_key = _memory_rate_key(client_ip)
+        limiter = get_rate_limiter()
+        if await limiter.too_many(
+            rate_key, "chat", limit=limit, window_seconds=3600
         ):
             logger.warning(
-                "Web rate/limit endpoint=chat reason=hourly_limit ip=%s origin=%s "
+                "Web rate/limit endpoint=chat reason=hourly_limit origin=%s "
                 "host=%s limit=%s",
-                client_ip,
                 origin or "",
                 host_n,
                 limit,
@@ -199,9 +209,8 @@ class WebAssistantService:
                 "quick_replies": [],
             }
 
+        await limiter.hit(rate_key, "chat")
         await self._store.touch_session(session_id, host=host_n, path=path_n)
-        await self._store.record_rate(rate_key, kind="chat")
-        await self._store.record_rate(f"sess:{session_id}", kind="chat")
 
         profile = profile_for_host(host_n)
         knowledge = self._knowledge.get(host_n)
@@ -335,15 +344,12 @@ class WebAssistantService:
             ttl_hours=self._settings.llm_history_ttl_hours,
         )
 
-        suggest = bool(_LEAD_HINT.search(message) or _LEAD_HINT.search(reply_text))
-        quick = list(profile.get("quick_replies") or [])
-        if suggest and "Оставить заявку" not in quick:
-            quick = ["Оставить заявку", *quick[:3]]
+        quick = public_quick_replies(profile)
 
         return {
             "session_id": session_id,
             "reply": reply_text,
-            "suggest_lead": suggest,
+            "suggest_lead": False,
             "quick_replies": quick[:5],
         }
 
@@ -370,7 +376,7 @@ class WebAssistantService:
             if re.search(
                 r"\b(hi|hello|hey|good morning|good evening)\b", compact
             ) or compact in {"hi", "hello", "hey"}:
-                return "Hi! I'm Dr.Slon's assistant. Ask about a service or leave a lead — how can I help?"
+                return "Hi! I'm Dr.Slon's assistant. Ask about a service, or write on Telegram @DrSlon. How can I help?"
             if re.search(
                 r"\b(stupid|dumb|idiot|useless|rubbish|sucks|dumbass)\b", compact
             ) or "туп" in compact:
@@ -384,8 +390,8 @@ class WebAssistantService:
                 )
             if any(w in low for w in ("lead", "order", "contact", "hire")):
                 return (
-                    "Use «Leave a lead» in this chat (task + contact), "
-                    "Telegram @DrSlon, or https://krivoshein.site/contacts/"
+                    "Write in MAX: https://krivoshein.site/max/ "
+                    "or Telegram: https://t.me/DrSlon"
                 )
             svc = self._fallback_service_reply(
                 low, label, en=True, price_focus=False
@@ -437,12 +443,12 @@ class WebAssistantService:
         ):
             if site_key == "hub":
                 return (
-                    "Привет! Я помощник Dr.Slon. Могу коротко по услугам и ценам «от» "
-                    "или помочь оставить заявку. Чем помочь?"
+                    "Привет! Я помощник Dr.Slon. Могу коротко по услугам и ценам «от». "
+                    "Чем помочь?"
                 )
             return (
                 f"Привет! Я помощник на странице «{label}». "
-                "Спросите по задаче/цене или нажмите «Оставить заявку»."
+                "Спросите по задаче или цене, либо напишите в Telegram @DrSlon."
             )
 
         if re.search(
@@ -467,9 +473,8 @@ class WebAssistantService:
 
         if any(w in low for w in ("заявк", "заказ", "свяж", "контакт", "перезвон")):
             return (
-                "Оставьте заявку кнопкой «Оставить заявку» в этом чате "
-                "(задача + контакт), либо Telegram @DrSlon / MAX, "
-                "либо https://krivoshein.site/contacts/"
+                "Напишите в MAX: https://krivoshein.site/max/ "
+                "или в Telegram: https://t.me/DrSlon"
             )
 
         # Service intents: Директ, лендинги, WP, VPS, боты, AI-ready, SEO…
@@ -741,188 +746,3 @@ class WebAssistantService:
                 "https://krivoshein.site/prays-list/. Or Telegram @DrSlon."
             )
         return None
-
-    async def create_lead(
-        self,
-        *,
-        session_id: str,
-        host: str,
-        path: str,
-        topic: str,
-        need: str,
-        budget: str,
-        urgency: str,
-        contact: str,
-        client_ip: str,
-        user_agent: str,
-        honeypot: str = "",
-        origin: str | None = None,
-    ) -> dict:
-        if honeypot.strip():
-            # Fake success — do not create lead or notify admin
-            logger.info(
-                "Web rate/honeypot endpoint=lead reason=honeypot ip=%s origin=%s host=%s",
-                client_ip,
-                origin or "",
-                host,
-            )
-            return {
-                "ok": True,
-                "lead_id": None,
-                "message": "Спасибо! Мы скоро свяжемся.",
-                "handoff": handoff_payload(),
-            }
-
-        host_n = normalize_host(host)
-        path_n = path or "/"
-        rate_key = f"ip:{client_ip}"
-        own = is_own_ecosystem_origin(origin, host_n)
-        # Hourly lead cap for everyone; external can be stricter via min().
-        lead_limit = self._settings.web_lead_limit_per_hour
-        ext_lead = self._settings.web_lead_limit_external_per_hour
-        if not own and ext_lead > 0:
-            lead_limit = min(lead_limit, ext_lead)
-        day_cap = self._settings.web_lead_limit_per_day_ip
-
-        if await self._store.is_rate_limited(
-            rate_key, kind="lead", limit=lead_limit, window_hours=1.0
-        ):
-            logger.warning(
-                "Web rate/limit endpoint=lead reason=hourly_limit ip=%s origin=%s "
-                "host=%s limit=%s",
-                client_ip,
-                origin or "",
-                host_n,
-                lead_limit,
-            )
-            lead_limit_msg = (
-                "Вы уже отправили несколько заявок. Если нужно что-то ещё — "
-                "напишите напрямую в Telegram @DrSlon или на почту."
-            )
-            return {
-                "ok": False,
-                "lead_id": None,
-                "message": lead_limit_msg,
-                "handoff": handoff_payload(),
-            }
-
-        if day_cap > 0:
-            day_count = await self._store.count_leads_for_ip(client_ip, hours=24.0)
-            if day_count >= day_cap:
-                logger.warning(
-                    "Web rate/limit endpoint=lead reason=daily_ip_limit ip=%s origin=%s "
-                    "host=%s count=%s cap=%s",
-                    client_ip,
-                    origin or "",
-                    host_n,
-                    day_count,
-                    day_cap,
-                )
-                return {
-                    "ok": False,
-                    "lead_id": None,
-                    "message": (
-                        "Вы уже отправили несколько заявок. Если нужно что-то ещё — "
-                        "напишите напрямую в Telegram @DrSlon или на почту."
-                    ),
-                    "handoff": handoff_payload(),
-                }
-
-        profile = profile_for_host(host_n)
-        topic_final = (topic or "").strip() or str(profile.get("label") or "Веб-чат")
-        urgency_final = (urgency or "Обычная").strip() or "Обычная"
-
-        lead_id = await self._store.save_lead(
-            session_id=session_id,
-            host=host_n,
-            path=path_n,
-            topic=topic_final,
-            need=need,
-            budget=budget or "",
-            urgency=urgency_final,
-            contact=contact,
-            client_ip=client_ip,
-            user_agent=user_agent,
-            extra={"source": "web_assistant"},
-        )
-        await self._store.record_rate(rate_key, kind="lead")
-        await self._store.touch_session(session_id, host=host_n, path=path_n)
-
-        notified = await self._notify_admin(
-            lead_id=lead_id,
-            session_id=session_id,
-            host=host_n,
-            path=path_n,
-            topic=topic_final,
-            need=need,
-            budget=budget or "—",
-            urgency=urgency_final,
-            contact=contact,
-            client_ip=client_ip,
-        )
-
-        msg = (
-            "Заявка отправлена. Алексей свяжется с вами по указанному контакту."
-            if notified
-            else (
-                "Заявка сохранена. Если ответа долго нет — напишите в Telegram @DrSlon "
-                "или на https://krivoshein.site/contacts/"
-            )
-        )
-        logger.info(
-            "Web lead id=%s host=%s notified=%s session=%s",
-            lead_id,
-            host_n,
-            notified,
-            session_id[:8],
-        )
-        return {
-            "ok": True,
-            "lead_id": lead_id,
-            "message": msg,
-            "handoff": handoff_payload(),
-        }
-
-    async def _notify_admin(
-        self,
-        *,
-        lead_id: int,
-        session_id: str,
-        host: str,
-        path: str,
-        topic: str,
-        need: str,
-        budget: str,
-        urgency: str,
-        contact: str,
-        client_ip: str,
-    ) -> bool:
-        channel = self._settings.admin_channel_id
-        if not channel or self._max is None:
-            logger.warning("Web lead: no admin channel or max client")
-            return False
-
-        created = datetime.now(UTC).strftime("%d.%m.%Y %H:%M UTC")
-        text = "\n".join(
-            [
-                "🌐 Новая заявка (веб-чат)",
-                "━━━━━━━━━━━━━━━━",
-                f"🆔 Lead #{lead_id}",
-                f"📌 Тема: {topic}",
-                f"⚡ Срочность: {urgency}",
-                f"🌍 Сайт: https://{host}{path}",
-                f"📝 Задача:",
-                need,
-                f"💰 Бюджет: {budget}",
-                f"📞 Контакт: {contact}",
-                f"🔐 Session: {session_id[:12]}…",
-                f"🛰 IP: {client_ip}",
-                f"🕐 {created}",
-            ]
-        )
-        try:
-            await self._max.send_channel_message(channel, text)
-            return True
-        except MaxApiError:
-            logger.exception("Web lead: MAX notify failed lead_id=%s", lead_id)
-            return False
